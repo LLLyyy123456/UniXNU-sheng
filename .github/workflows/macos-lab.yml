@@ -142,6 +142,36 @@ jobs:
             UniXNU/out/sheng/macos-27.3-26C5035r/sheng_macos/tree/.cache/xnu-work
             UniXNU/out/sheng/macos-27.3-26C5035r/sheng_macos/tree/.cache/fakeroot
             UniXNU/out/sheng/macos-27.3-26C5035r/sheng_macos/tree/build/xnu
+      - name: Pin ath12k source checkouts
+        run: |
+          python3 - <<'PYTHON'
+          import json, shutil, subprocess
+          from pathlib import Path
+          root = Path('device/drivers/Ath12kWifi')
+          lock = json.loads((root / 'tools/source-lock.json').read_text())
+          for name in ('linux', 'freebsd'):
+              source = lock[name]
+              directory = root / 'deps' / name
+              if directory.exists():
+                  head = subprocess.run(['git', '-C', str(directory), 'rev-parse', 'HEAD'],
+                                        capture_output=True, text=True).stdout.strip()
+                  if head == source['commit']:
+                      print(f'{name}: already at {head[:12]}')
+                      continue
+                  shutil.rmtree(directory)
+              subprocess.run(['git', 'clone', '--depth', '1', '--branch', source['ref'],
+                              '--filter=blob:none', '--sparse', source['url'], str(directory)], check=True)
+              head = subprocess.run(['git', '-C', str(directory), 'rev-parse', 'HEAD'],
+                                    capture_output=True, text=True).stdout.strip()
+              if head != source['commit']:
+                  print(f"{name}: {source['ref']} moved to {head[:12]}, fetching locked {source['commit'][:12]}")
+                  subprocess.run(['git', '-C', str(directory), 'fetch', '--depth', '1',
+                                  'origin', source['commit']], check=True)
+                  subprocess.run(['git', '-C', str(directory), 'checkout', '--detach', 'FETCH_HEAD'], check=True)
+                  head = subprocess.run(['git', '-C', str(directory), 'rev-parse', 'HEAD'],
+                                        capture_output=True, text=True).stdout.strip()
+              print(f'{name}: now at {head[:12]}')
+          PYTHON
       - name: Prepare installation
         working-directory: UniXNU
         run: |
