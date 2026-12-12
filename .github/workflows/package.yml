@@ -151,6 +151,10 @@ jobs:
           if not path.is_file() and os.environ['INIT_DATA'] != 'true':
               raise SystemExit('No saved seed. Supply the ORIGINAL seed for an existing installation, or select init_data for a FIRST installation')
           PY
+      - name: device firmware from the public mirror
+        working-directory: device
+        run: python3 scripts/extract-files.py
+
       - name: package
         working-directory: device
         env:
