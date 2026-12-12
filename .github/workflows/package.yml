@@ -51,6 +51,38 @@ jobs:
           repository: UniXNU/uefi-sheng
           path: uefi-sheng
           submodules: recursive
+      # The pinned UniXNU has no arm64-ui-critical-tg-ageout.patch, but the device patch set is written
+      # against it: that patch is where sched_clutch_ui_critical_interactivity_floor and its siblings come
+      # from, and sheng-edge-prime-cpu.patch quotes that function as context. Without it the series dies at
+      # sched_clutch.c:2012 after the IPSW download and nothing is built.
+      # Put the patch next to the series that lists sheng-edge-prime-cpu.patch and insert it on the line
+      # just before it, so the 94 patches ahead of it see exactly the tree they were written against.
+      - name: xnu ageout patch the pinned baseline lacks
+        run: |
+          set -euo pipefail
+          A=7b1237932be1c66c85b39ddb702e1473deb1cc3b
+          name=arm64-ui-critical-tg-ageout.patch
+          src="https://raw.githubusercontent.com/UniXNU/UniXNU/$A/patches/xnu-12377/$name"
+          hit=0
+          for series in $(find device -type f -name series); do
+            grep -q 'sheng-edge-prime-cpu\.patch' "$series" || continue
+            dir=$(dirname "$series")
+            curl -fsSL -o "$dir/$name" "$src"
+            test -s "$dir/$name"
+            grep -q sched_clutch_ui_critical_interactivity_floor "$dir/$name"
+            if grep -q "$name" "$series"; then
+              echo "$name already listed in $series"
+            else
+              awk -v n="$name" '/sheng-edge-prime-cpu\.patch/ && !done {print n; done=1} {print}' \
+                "$series" > "$series.tmp"
+              grep -q "$name" "$series.tmp" || { echo "insertion failed: $series" >&2; exit 1; }
+              mv "$series.tmp" "$series"
+              echo "inserted $name before sheng-edge-prime-cpu.patch in $series"
+            fi
+            hit=1
+          done
+          test "$hit" = 1
+
       - name: mesa patch fallback
         run: |
           python3 - <<'PYEOF'
