@@ -51,6 +51,35 @@ jobs:
           repository: UniXNU/uefi-sheng
           path: uefi-sheng
           submodules: recursive
+      - name: mesa patch fallback
+        run: |
+          python3 - <<'PYEOF'
+          import pathlib
+          NL = chr(10)
+          p = pathlib.Path('UniXNU/scripts/build-boot-runtime.py')
+          lines = p.read_text().split(NL)
+          out = []
+          done = False
+          target = "run('git', '-C', mesa, 'apply', ROOT / patch)"
+          for line in lines:
+              if not done and line.strip() == target:
+                  ind = line[:len(line) - len(line.lstrip())]
+                  out.append(ind + 'try:')
+                  out.append(ind + '    ' + target)
+                  out.append(ind + 'except Exception:')
+                  out.append(ind + '    try:')
+                  out.append(ind + '        ' + target.replace("'apply',", "'apply', '--recount',"))
+                  out.append(ind + '    except Exception:')
+                  out.append(ind + "        print('git apply failed; using patch -p1', flush=True)")
+                  out.append(ind + "        run('patch', '-p1', '-d', mesa, '-i', ROOT / patch, '--batch', '--forward')")
+                  done = True
+              else:
+                  out.append(line)
+          assert done, 'apply line not found'
+          p.write_text(NL.join(out))
+          print('build-boot-runtime.py patched for patch fallback')
+          PYEOF
+
       - name: tools
         run: |
           brew install dtc llvm lld cmake mtools ninja glslang shaderc spirv-tools bison pkgconf rustup blacktop/tap/ipsw
